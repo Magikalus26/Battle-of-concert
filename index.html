@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Stage Battle Rhythm 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Overlay minimal d'état (audio & phase) -->
+    <div id="top-bar" class="safe-top">
+      <div id="brand-chip" class="glass-pill">
+        <span class="pulse-dot"></span>
+        <span id="phase-label">BACKSTAGE BUILDER</span>
+      </div>
+      <div class="top-right-group">
+        <div id="bpm-pill" class="glass-pill hidden" aria-label="Tempo">
+          <span class="beat-led" id="beat-led"></span>
+          <span id="bpm-value">120 BPM</span>
+        </div>
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Activer ou couper le son" title="Son">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path class="sound-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path class="sound-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- PHASE 1 : BACKSTAGE BUILDER -->
+    <section id="builder-ui" class="ui-layer">
+      <!-- Compteur diégétique Crédits Son (VU-mètre de console) -->
+      <div id="budget-console" class="glass-panel">
+        <div class="budget-header">
+          <span class="budget-title">CRÉDITS SON</span>
+          <span id="budget-value">1000</span>
+        </div>
+        <div class="vu-meter" id="budget-vu" aria-hidden="true"></div>
+        <div class="builder-hint" id="builder-hint">Touche une case de la scène pour placer ou retirer</div>
+      </div>
+
+      <!-- Dock bas : Instruments Maîtres + Modules + Bouton Lancer -->
+      <div id="builder-dock" class="safe-bottom">
+        <div class="dock-row instrument-row">
+          <span class="row-tag">INSTRUMENT MAÎTRE</span>
+          <div class="instrument-pills" id="instrument-picker">
+            <button type="button" class="inst-btn active" data-instrument="guitar">
+              <span class="inst-icon">🎸</span>
+              <span class="inst-name">Guitare</span>
+            </button>
+            <button type="button" class="inst-btn" data-instrument="dj">
+              <span class="inst-icon">🎛️</span>
+              <span class="inst-name">Platines DJ</span>
+            </button>
+            <button type="button" class="inst-btn" data-instrument="synth">
+              <span class="inst-icon">🎹</span>
+              <span class="inst-name">Synthé</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="dock-row module-row" id="module-picker">
+          <button type="button" class="mod-btn active" data-module="structure">
+            <span class="mod-badge mod-structure"></span>
+            <span class="mod-name">Socle</span>
+            <span class="mod-cost">100</span>
+          </button>
+          <button type="button" class="mod-btn" data-module="amp">
+            <span class="mod-badge mod-amp"></span>
+            <span class="mod-name">Ampli</span>
+            <span class="mod-cost">200</span>
+          </button>
+          <button type="button" class="mod-btn" data-module="laser">
+            <span class="mod-badge mod-laser"></span>
+            <span class="mod-name">Laser</span>
+            <span class="mod-cost">150</span>
+          </button>
+          <button type="button" class="mod-btn" data-module="pyro">
+            <span class="mod-badge mod-pyro"></span>
+            <span class="mod-name">Pyro</span>
+            <span class="mod-cost">250</span>
+          </button>
+        </div>
+
+        <div class="dock-row launch-row">
+          <button type="button" id="btn-auto-stage" class="sub-btn" title="Remplissage rapide">⚡ Auto</button>
+          <button type="button" id="btn-clear-stage" class="sub-btn" title="Vider la scène">↺ Vider</button>
+          <button type="button" id="btn-launch-concert" class="launch-btn">
+            <span class="launch-glow"></span>
+            <span class="launch-text">LANCER LE CONCERT</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHASE 2 : STAGE BATTLE (Contrôles tactiles épurés, 0 barre de vie classique) -->
+    <section id="battle-ui" class="ui-layer hidden">
+      <!-- Zone tactile gauche : Joystick virtuel multi-touch -->
+      <div id="joystick-zone" aria-label="Joystick de déplacement">
+        <div id="joystick-base" class="hidden">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- Indicateur discret d'aide contextuelle (disparaît après usage) -->
+      <div id="battle-tip" class="glass-pill">
+        Touche un module ennemi pour le <strong>POINTER</strong> • Reste dans les geysers !
+      </div>
+
+      <!-- Zone pouce droit : Actions tactiles >= 48x48px -->
+      <div id="action-pad" class="safe-bottom safe-right">
+        <div class="fan-ring-pill" title="Fans générés par les geysers">
+          <span class="fan-flame">✦</span>
+          <span id="fan-count">0</span>
+        </div>
+
+        <div class="tactical-cluster">
+          <button type="button" id="btn-order" class="tac-btn order-charge" aria-label="Ordre des troupes">
+            <span class="tac-icon" id="order-icon">⚔️</span>
+            <span class="tac-label" id="order-label">CHARGE</span>
+          </button>
+          <button type="button" id="btn-summon-brawler" class="tac-btn summon-btn" data-cost="35" aria-label="Invoquer Bagarreur">
+            <span class="tac-icon">🥊</span>
+            <span class="tac-label">Fosse</span>
+            <span class="tac-cost">35</span>
+          </button>
+          <button type="button" id="btn-summon-roadie" class="tac-btn summon-btn" data-cost="60" aria-label="Invoquer Roadie">
+            <span class="tac-icon">🔨</span>
+            <span class="tac-label">Roadie</span>
+            <span class="tac-cost">60</span>
+          </button>
+        </div>
+
+        <button type="button" id="btn-point" class="point-btn" aria-label="Pointé Destructeur">
+          <svg class="cooldown-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="cd-track" cx="50" cy="50" r="44"></circle>
+            <circle class="cd-progress" id="point-cd-ring" cx="50" cy="50" r="44"></circle>
+          </svg>
+          <span class="point-icon">👉</span>
+          <span class="point-label">POINTER</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- PHASE 3 : VICTOIRE / DÉFAITE -->
+    <section id="result-ui" class="ui-layer hidden">
+      <div class="result-card glass-panel">
+        <div id="result-badge" class="result-badge">ENCORE !</div>
+        <h1 id="result-title">SCÈNE ADVERSE PULVÉRISÉE</h1>
+        <p id="result-subtitle">La fosse entière scande ton nom.</p>
+        <div class="result-actions">
+          <button type="button" id="btn-rematch" class="launch-btn">REJOUER LE CONCERT</button>
+          <button type="button" id="btn-back-builder" class="sub-btn wide-btn">MODIFIER MA SCÈNE</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
